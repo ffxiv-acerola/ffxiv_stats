@@ -792,13 +792,15 @@ class Rotation:
                          Same rationale for actions, but just after all unique actions are grouped together.
         rotation_pdf_step - final step size used when reporting `self.rotation_dps_support/distribution`. Defaults to values of 0.5 DPS,
                             but can be changed to larger values if total damage dealt is being computed.
-        action_pdf_step - final step size used when reported `self.action_dps_support/distributions` and `self.unique_actions_support/distribution`.
+        action_pdf_step - final step size used for `self.action_dps_support` and `self.action_dps_distributions`.
                           Defaults to a value of 1 but can be changed to larger values if total damage dealt is being computed.
+                          Ignored when `purge_action_moments=True`.
         purge_action_moments - Keeping track of uncoarsened action distributions for full fight rotations can take up a moderate amount of memory /
                                disk space when pickled due to array size. "Purging" these removes them  to reduce resource requirements.
                                These are largely intermediate variables for calculating # more familiar values - people are generally interested
                                in the DPS distribution for all broil IV  casts, not the individual DPS distributions for Broil IV,
                                Broil IV with Chain and Tech, and Broil IV with tech but not chain.
+                               When purging, skip resampling individual action distributions before discarding them.
         """
         column_check = set(["base_action", "action_name"])
         missing_columns = column_check - set(rotation_df.columns)
@@ -1042,31 +1044,30 @@ class Rotation:
             self.rotation_dps_distribution, self.rotation_dps_support
         )
 
-        # Now all the damage distributions have been computed, can convert to DPS
-        # action dps distributions. We also coarsen the support to 0.5 DPS
-        # or else this uses a lot of memory
-        for idx in range(len(self.action_dps_distributions)):
-            lower, upper = (
-                self.action_dps_support[idx][0] / self.t,
-                self.action_dps_support[idx][-1] / self.t,
-            )
-            # Some actions like healer autos don't span a large DPS range and don't need to be coarsened.
-            if upper - lower > 10:
-                new_action_support = np.arange(
-                    int(lower),
-                    int(upper) + self.action_pdf_step,
-                    step=self.action_pdf_step,
+        # Only resample individual action distributions if they will be retained.
+        if not self.purge_action_moments:
+            for idx in range(len(self.action_dps_distributions)):
+                lower, upper = (
+                    self.action_dps_support[idx][0] / self.t,
+                    self.action_dps_support[idx][-1] / self.t,
                 )
-                self.action_dps_distributions[idx] = np.interp(
-                    new_action_support,
-                    self.action_dps_support[idx] / self.t,
-                    self.action_dps_distributions[idx],
-                )
-                self.action_dps_support[idx] = new_action_support
+                # Some actions like healer autos don't span a large DPS range and don't need to be coarsened.
+                if upper - lower > 10:
+                    new_action_support = np.arange(
+                        int(lower),
+                        int(upper) + self.action_pdf_step,
+                        step=self.action_pdf_step,
+                    )
+                    self.action_dps_distributions[idx] = np.interp(
+                        new_action_support,
+                        self.action_dps_support[idx] / self.t,
+                        self.action_dps_distributions[idx],
+                    )
+                    self.action_dps_support[idx] = new_action_support
 
-            self.action_dps_distributions[idx] /= np.trapz(
-                self.action_dps_distributions[idx], self.action_dps_support[idx]
-            )
+                self.action_dps_distributions[idx] /= np.trapz(
+                    self.action_dps_distributions[idx], self.action_dps_support[idx]
+                )
 
         for u in unique_action_names:
             self.unique_actions_distribution[u]["support"] /= self.t

@@ -124,6 +124,8 @@ class BaseStats(Rotation):
                        Larger values result in a faster calculation, but less accurate damage distributions.
         rotation_delta - Amount to discretize damage of unique actions by, for computing the rotation damage distribution.
                          Same rationale for actions, but just after all unique actions are grouped together.
+        action_pdf_step - final spacing of individual action DPS distributions. Ignored when `purge_action_moments=True`.
+        purge_action_moments - discard individual action moments and distributions, skipping their final resampling.
         dawntrail_ten_modifier - Whether to use the tenacity damage modifier updated as of Dawntrail (M = 112) or use the prior value (M = 100). This should only be set to False if you wish to model damage values before Dawntrail's release date. Tank damage at all levels after 2024-06-28 will use the updated multiplier. 
         """
         column_check = set(["potency", "damage_type"])
